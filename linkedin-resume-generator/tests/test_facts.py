@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 
 import facts
-from facts import add_fact, apply_facts, forget_fact, load_facts, summarize
+from facts import add_fact, apply_facts, forget_fact, load_facts, summarize, update_fact
 
 
 def test_roundtrip(tmp_path):
@@ -79,6 +79,51 @@ def test_cli(tmp_path, capsys):
     p = str(tmp_path / "facts.json")
     assert facts.main(["--path", p, "add", "skill", "Knows Go", "--value", '{"name": "Go"}']) == 0
     assert facts.main(["--path", p, "list"]) == 0
-    assert "- [skill] Knows Go" in capsys.readouterr().out
+    assert "f1  [skill] Knows Go" in capsys.readouterr().out
+    assert facts.main(["--path", p, "update", "f1", "--text", "Knows Rust"]) == 0
+    assert facts.main(["--path", p, "update", "f9", "--text", "x"]) == 1
     assert facts.main(["--path", p, "forget", "f1"]) == 0
     assert json.loads(Path(p).read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("content", ['{"a": 1}', "{not json", '"str"'])
+def test_bad_file_not_overwritten(tmp_path, content):
+    p = tmp_path / "facts.json"
+    p.write_text(content, encoding="utf-8")
+    before = p.read_bytes()
+    with pytest.raises(ValueError):
+        load_facts(p)
+    with pytest.raises(ValueError):
+        add_fact("other", "x", path=p)
+    with pytest.raises(ValueError):
+        update_fact("f1", text="x", path=p)
+    with pytest.raises(ValueError):
+        forget_fact("f1", path=p)
+    assert p.read_bytes() == before
+
+
+def test_non_list_message(tmp_path):
+    p = tmp_path / "facts.json"
+    p.write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="not a JSON list"):
+        load_facts(p)
+
+
+def test_update(tmp_path):
+    p = tmp_path / "facts.json"
+    f = add_fact("skill", "old", {"name": "A"}, path=p)
+    u = update_fact(f["id"], text="new", path=p)
+    assert u["id"] == f["id"] and u["text"] == "new" and u["value"] == {"name": "A"}
+    u = update_fact(f["id"], value={"name": "B"}, path=p)
+    assert u["text"] == "new" and load_facts(p)[0]["value"] == {"name": "B"}
+    assert update_fact("f99", text="x", path=p) is None
+    assert list(tmp_path.glob(".facts-*")) == []
+
+
+def test_update_refuses_repo_path():
+    with pytest.raises(ValueError, match="outside the skills repo"):
+        update_fact("f1", text="x", path=Path(facts.__file__).parent / "facts.json")
+
+
+def test_summarize_tolerates_missing_keys():
+    assert summarize([{}]) == "- [?] "

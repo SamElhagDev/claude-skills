@@ -2,7 +2,9 @@
 import argparse
 import copy
 import json
+import os
 import sys
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -16,12 +18,22 @@ def load_facts(path: Path = DEFAULT_PATH) -> list:
     if not path.exists():
         return []
     data = json.loads(path.read_text(encoding="utf-8-sig"))
-    return data if isinstance(data, list) else []
+    if not isinstance(data, list):
+        raise ValueError("facts file is not a JSON list")
+    return data
 
 
 def _save(facts: list, path: Path) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(facts, indent=2, ensure_ascii=False), encoding="utf-8")
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".facts-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(json.dumps(facts, indent=2, ensure_ascii=False))
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
 
 
 def _inside_repo(path: Path) -> bool:
@@ -47,6 +59,24 @@ def add_fact(kind: str, text: str, value: dict | None = None,
     facts.append(fact)
     _save(facts, path)
     return fact
+
+
+def update_fact(fact_id: str, text: str | None = None, value: dict | None = None,
+                path: Path = DEFAULT_PATH) -> dict | None:
+    path = Path(path)
+    if _inside_repo(path):
+        raise ValueError("facts must live outside the skills repo")
+    facts = load_facts(path)
+    for f in facts:
+        if f.get("id") == fact_id:
+            if text is not None:
+                f["text"] = text
+            if value is not None:
+                f["value"] = value
+            f["date"] = date.today().isoformat()
+            _save(facts, path)
+            return f
+    return None
 
 
 def forget_fact(fact_id: str, path: Path = DEFAULT_PATH) -> bool:
@@ -80,7 +110,7 @@ def apply_facts(resume: dict, facts: list) -> dict:
 def summarize(facts: list) -> str:
     if not facts:
         return "No remembered facts."
-    return "\n".join(f"- [{f['kind']}] {f['text']}" for f in facts)
+    return "\n".join(f"- [{f.get('kind', '?')}] {f.get('text', '')}" for f in facts)
 
 
 def main(argv=None) -> int:
@@ -92,16 +122,31 @@ def main(argv=None) -> int:
     a.add_argument("kind")
     a.add_argument("text")
     a.add_argument("--value")
+    u = sub.add_parser("update")
+    u.add_argument("id")
+    u.add_argument("--text")
+    u.add_argument("--value")
     r = sub.add_parser("forget")
     r.add_argument("id")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "list":
-            print(summarize(load_facts(args.path)))
+            facts = load_facts(args.path)
+            if not facts:
+                print(summarize(facts))
+            for f in facts:
+                print(f"{f.get('id', '?')}  [{f.get('kind', '?')}] {f.get('text', '')}")
         elif args.cmd == "add":
             value = json.loads(args.value) if args.value else None
             fact = add_fact(args.kind, args.text, value, args.path)
             print(f"Remembered {fact['id']}: [{fact['kind']}] {fact['text']}")
+        elif args.cmd == "update":
+            value = json.loads(args.value) if args.value else None
+            fact = update_fact(args.id, args.text, value, args.path)
+            if fact is None:
+                print(f"No fact with id {args.id}", file=sys.stderr)
+                return 1
+            print(f"Updated {fact['id']}: [{fact['kind']}] {fact['text']}")
         else:
             if not forget_fact(args.id, args.path):
                 print(f"No fact with id {args.id}", file=sys.stderr)
