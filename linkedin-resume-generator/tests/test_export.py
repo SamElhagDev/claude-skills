@@ -1,0 +1,65 @@
+import copy
+import importlib.util
+import sys
+from pathlib import Path
+
+import pytest
+
+from export import (BrowserNotFound, MissingDependency, find_browser, html_to_pdf,
+                    resume_to_docx, resume_to_markdown, resume_to_text)
+from render import render_html, resolve_template
+
+
+def _has_browser():
+    try:
+        find_browser()
+        return True
+    except BrowserNotFound:
+        return False
+
+
+def test_markdown(resume):
+    md = resume_to_markdown(resume)
+    assert md.startswith("# Alex Morgan") and "## Experience" in md and "Mar 2021 – Present" in md
+
+
+def test_text_has_no_markup(resume):
+    assert "#" not in resume_to_text(resume).replace("C#", "")
+
+
+def test_browser_not_found():
+    with pytest.raises(BrowserNotFound):
+        find_browser(candidates=[Path("Z:/nope.exe")], use_path=False)
+
+
+@pytest.mark.skipif(not _has_browser(), reason="no Edge/Chrome")
+def test_pdf_page_count(resume, tmp_path):
+    html = tmp_path / "r.html"
+    html.write_text(render_html(resume, resolve_template("ats")), "utf-8")
+    assert html_to_pdf(html, tmp_path / "r.pdf") == 1
+    long = copy.deepcopy(resume)
+    long["work"] = long["work"] * 15
+    html.write_text(render_html(long, resolve_template("ats")), "utf-8")
+    assert html_to_pdf(html, tmp_path / "r2.pdf") >= 2
+
+
+def test_docx_missing_dependency(resume, tmp_path, monkeypatch):
+    monkeypatch.setitem(sys.modules, "docx", None)
+    with pytest.raises(MissingDependency, match="pip install python-docx"):
+        resume_to_docx(resume, tmp_path / "r.docx")
+
+
+@pytest.mark.skipif(importlib.util.find_spec("docx") is None, reason="python-docx not installed")
+def test_docx_ats(resume, tmp_path):
+    import docx
+    resume_to_docx(resume, tmp_path / "r.docx")
+    d = docx.Document(tmp_path / "r.docx")
+    assert d.tables == [] and d.paragraphs[0].text == "Alex Morgan"
+
+
+@pytest.mark.skipif(importlib.util.find_spec("docx") is None, reason="python-docx not installed")
+def test_docx_classic(resume, tmp_path):
+    import docx
+    resume_to_docx(resume, tmp_path / "c.docx", style="classic")
+    d = docx.Document(tmp_path / "c.docx")
+    assert d.paragraphs[0].text == "ALEX MORGAN"
