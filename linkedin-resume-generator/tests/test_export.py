@@ -63,3 +63,47 @@ def test_docx_classic(resume, tmp_path):
     resume_to_docx(resume, tmp_path / "c.docx", style="classic")
     d = docx.Document(tmp_path / "c.docx")
     assert d.paragraphs[0].text == "ALEX MORGAN"
+
+
+def _write_resume(resume, tmp_path):
+    import json
+    p = tmp_path / "resume.json"
+    p.write_text(json.dumps(resume), "utf-8")
+    return p
+
+
+@pytest.mark.skipif(not _has_browser(), reason="no Edge/Chrome")
+def test_cli_pdf_preserves_existing_html(resume, tmp_path):
+    import export
+    src = _write_resume(resume, tmp_path)
+    keep = tmp_path / "ats.html"
+    keep.write_bytes(b"<html>my working copy</html>")
+    assert export.main([str(src), "--format", "pdf", "-o", str(tmp_path / "ats.pdf")]) == 0
+    assert (tmp_path / "ats.pdf").is_file()
+    assert keep.read_bytes() == b"<html>my working copy</html>"
+
+
+def test_cli_missing_resume_exits_1(tmp_path, capsys):
+    import export
+    assert export.main([str(tmp_path / "nope.json"), "--format", "md",
+                        "-o", str(tmp_path / "o.md")]) == 1
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_cli_bad_json_exits_1(tmp_path, capsys):
+    import export
+    bad = tmp_path / "bad.json"
+    bad.write_text("{nope", "utf-8")
+    assert export.main([str(bad), "--format", "md", "-o", str(tmp_path / "o.md")]) == 1
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_cli_pdf_runtime_error_exits_3(resume, tmp_path, monkeypatch, capsys):
+    import export
+
+    def boom(*a, **k):
+        raise RuntimeError("PDF export failed (exit 1): boom")
+    monkeypatch.setattr(export, "html_to_pdf", boom)
+    src = _write_resume(resume, tmp_path)
+    assert export.main([str(src), "--format", "pdf", "-o", str(tmp_path / "o.pdf")]) == 3
+    assert "boom" in capsys.readouterr().err

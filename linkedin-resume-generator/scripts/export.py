@@ -5,6 +5,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from render import (_contact, _entry, _flat, iter_sections, render_html,
@@ -191,19 +192,17 @@ def main(argv=None):
     p.add_argument("--template", default="ats")
     p.add_argument("-o", "--output", required=True)
     args = p.parse_args(argv)
-    resume = json.loads(Path(args.resume).read_text(encoding="utf-8"))
     out = Path(args.output)
     try:
+        resume = json.loads(Path(args.resume).read_text(encoding="utf-8"))
         tdir = resolve_template(args.template)
         settings = json.loads((tdir / "settings.json").read_text("utf-8"))
         order = settings.get("section_order")
         if args.format == "pdf":
-            html = out.with_suffix(".html")
-            html.write_text(render_html(resume, tdir), encoding="utf-8")
-            try:
+            with tempfile.TemporaryDirectory() as tmp:
+                html = Path(tmp) / "resume.html"
+                html.write_text(render_html(resume, tdir), encoding="utf-8")
                 pages = html_to_pdf(html, out)
-            finally:
-                html.unlink(missing_ok=True)
             print(f"pages={pages}")
         elif args.format == "docx":
             style = "classic" if settings.get("layout") == "classic" else "ats"
@@ -218,8 +217,14 @@ def main(argv=None):
     except (BrowserNotFound, MissingDependency) as exc:
         print(str(exc), file=sys.stderr)
         return 3
-    except FileNotFoundError as exc:
+    except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
+        return 3
+    except FileNotFoundError as exc:
+        print(f"File not found: {exc.filename or exc}", file=sys.stderr)
+        return 1
+    except ValueError as exc:
+        print(f"Invalid resume JSON: {exc}", file=sys.stderr)
         return 1
     return 0
 
