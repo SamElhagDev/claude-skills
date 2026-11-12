@@ -1,0 +1,6 @@
+resumes/
+*.zip
+*.csv
+!tests/fixtures/**/*.csv
+__pycache__/
+.pytest_cache/
