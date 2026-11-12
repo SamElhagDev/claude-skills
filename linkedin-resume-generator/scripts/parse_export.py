@@ -18,14 +18,15 @@ REQUIRED_COLUMN = {
 MONTHS = {m: i for i, m in enumerate(
     ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
 
-BULLET_PREFIX = re.compile(r"^\s*[•\-*]+\s*")
+BULLET_PREFIX = re.compile(r"^\s*(?:•\s*|[-*]\s+)")
 
 
 def read_csv_rows(text, required_column=None):
     """Parse CSV text into dicts. Lines before the header (notes) are skipped.
 
     The header is the first row containing `required_column` (case-insensitive);
-    without one, the first row is the header. Returns [] if no header is found.
+    without one, the first row is the header. If `required_column` is nowhere to
+    be found, the first row is used as the header so callers can detect the gap.
     """
     rows = list(csv.reader(io.StringIO(text.lstrip("\ufeff"))))
     wanted = required_column.strip().lower() if required_column else None
@@ -36,7 +37,10 @@ def read_csv_rows(text, required_column=None):
                 dict(zip(header, (c.strip() for c in r)))
                 for r in rows[i + 1:] if any(c.strip() for c in r)
             ]
-    return []
+    if wanted is None or not rows:
+        return []
+    header = [c.strip() for c in rows[0]]
+    return [dict(zip(header, (c.strip() for c in r))) for r in rows[1:] if any(c.strip() for c in r)]
 
 
 def load_export(path):
@@ -45,12 +49,12 @@ def load_export(path):
     texts = {}
     if path.is_dir():
         for f in sorted(path.rglob("*.csv")):
-            texts[f.stem] = f.read_bytes().decode("utf-8-sig")
+            texts[f.stem] = f.read_bytes().decode("utf-8-sig", errors="replace")
     else:
         with zipfile.ZipFile(path) as z:
             for name in sorted(z.namelist()):
                 if name.lower().endswith(".csv"):
-                    texts[Path(name).stem] = z.read(name).decode("utf-8-sig")
+                    texts[Path(name).stem] = z.read(name).decode("utf-8-sig", errors="replace")
     return {stem: read_csv_rows(text, REQUIRED_COLUMN.get(stem)) for stem, text in texts.items()}
 
 
@@ -85,7 +89,11 @@ def to_json_resume(tables):
     def table(stem, section):
         if stem not in tables:
             warnings.append(f"{stem}.csv not found; {section} section left empty")
-        return tables.get(stem, [])
+        rows = tables.get(stem, [])
+        column = REQUIRED_COLUMN.get(stem)
+        if rows and column and not any(k.strip().lower() == column.lower() for k in rows[0]):
+            warnings.append(f"{stem}.csv has no '{column}' column; {section} section may be empty")
+        return rows
 
     profile = (table("Profile", "profile") or [{}])[0]
     emails = table("Email Addresses", "email")

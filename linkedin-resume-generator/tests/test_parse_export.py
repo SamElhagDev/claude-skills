@@ -42,3 +42,29 @@ def test_missing_files_warn(export_dir):
     assert r["skills"] == []
     assert any("Skills.csv" in w for w in warnings)
     assert any("phone" in w.lower() for w in warnings)
+
+
+def test_bullet_prefix_keeps_leading_numbers():
+    assert split_highlights("-40% latency\n- Real bullet") == ["-40% latency", "Real bullet"]
+
+
+def test_renamed_column_warns(export_dir):
+    tables = load_export(export_dir)
+    tables["Profile"] = read_csv_rows("Given Name,Last Name\nAlex,Morgan\n", "First Name")
+    tables["Skills"] = read_csv_rows("Skill\nPython\n", "Name")
+    r, warnings = to_json_resume(tables)
+    assert any("Profile.csv" in w and "First Name" in w for w in warnings)
+    assert any("Skills.csv" in w and "Name" in w for w in warnings)
+
+
+def test_non_utf8_csv_loads(tmp_path):
+    (tmp_path / "Profile.csv").write_bytes(b"First Name,Last Name\nJos\xe9,Morgan\n")
+    tables = load_export(tmp_path)
+    assert tables["Profile"][0]["Last Name"] == "Morgan"
+
+
+def test_non_ascii_name_preserved(tmp_path):
+    (tmp_path / "Profile.csv").write_bytes(
+        b"\xef\xbb\xbf" + "First Name,Last Name\nJosé,Morgan\n".encode("utf-8"))
+    r, _ = to_json_resume(load_export(tmp_path))
+    assert r["basics"]["name"] == "José Morgan"
