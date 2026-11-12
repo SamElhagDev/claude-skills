@@ -128,6 +128,9 @@ def main(argv=None) -> int:
     u.add_argument("--value")
     r = sub.add_parser("forget")
     r.add_argument("id")
+    ap_ = sub.add_parser("apply")
+    ap_.add_argument("resume")
+    ap_.add_argument("-o", "--output", required=True)
     args = ap.parse_args(argv)
     try:
         if args.cmd == "list":
@@ -140,6 +143,17 @@ def main(argv=None) -> int:
             value = json.loads(args.value) if args.value else None
             fact = add_fact(args.kind, args.text, value, args.path)
             print(f"Remembered {fact['id']}: [{fact['kind']}] {fact['text']}")
+        elif args.cmd == "apply":
+            try:
+                resume = json.loads(Path(args.resume).read_text(encoding="utf-8-sig"))
+            except (OSError, json.JSONDecodeError) as e:
+                print(f"Error: cannot read resume {args.resume}: {e}", file=sys.stderr)
+                return 1
+            facts = load_facts(args.path)
+            out = apply_facts(resume, facts)
+            Path(args.output).write_text(
+                json.dumps(out, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            print(summarize(facts))
         elif args.cmd == "update":
             value = json.loads(args.value) if args.value else None
             fact = update_fact(args.id, args.text, value, args.path)

@@ -127,3 +127,30 @@ def test_update_refuses_repo_path():
 
 def test_summarize_tolerates_missing_keys():
     assert summarize([{}]) == "- [?] "
+
+
+def test_cli_apply(tmp_path, capsys):
+    fp = tmp_path / "facts.json"
+    add_fact("skill", "I know Terraform", {"name": "Terraform"}, path=fp)
+    rp = tmp_path / "resume.json"
+    rp.write_text(json.dumps({"skills": [{"name": "Python"}]}), encoding="utf-8")
+    assert facts.main(["--path", str(fp), "apply", str(rp), "-o", str(rp)]) == 0
+    names = [s["name"] for s in json.loads(rp.read_text(encoding="utf-8"))["skills"]]
+    assert names == ["Python", "Terraform"]
+    assert "Terraform" in capsys.readouterr().out
+    assert facts.main(["--path", str(fp), "apply", str(rp), "-o", str(rp)]) == 0
+    assert len(json.loads(rp.read_text(encoding="utf-8"))["skills"]) == 2
+
+
+def test_cli_apply_missing_or_bad(tmp_path, capsys):
+    fp = tmp_path / "facts.json"
+    assert facts.main(["--path", str(fp), "apply", str(tmp_path / "no.json"),
+                       "-o", str(tmp_path / "o.json")]) == 1
+    bad = tmp_path / "bad.json"
+    bad.write_text("{nope", encoding="utf-8")
+    assert facts.main(["--path", str(fp), "apply", str(bad), "-o", str(bad)]) == 1
+    ok = tmp_path / "ok.json"
+    ok.write_text("{}", encoding="utf-8")
+    fp.write_text("{bad", encoding="utf-8")
+    assert facts.main(["--path", str(fp), "apply", str(ok), "-o", str(ok)]) == 1
+    assert "Error" in capsys.readouterr().err
