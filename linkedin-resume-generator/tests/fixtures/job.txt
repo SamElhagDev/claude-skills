@@ -1,0 +1,13 @@
+Senior Software Engineer
+
+We are looking for a Senior Software Engineer to join our growing platform team. You will design and build cloud services used by thousands of customers every day.
+
+Requirements:
+- Strong experience with C# and .NET, building web APIs.
+- Hands-on work with Azure, including App Service and Functions.
+- Infrastructure as code using Terraform and a solid CI/CD pipeline.
+- Experience running workloads on Kubernetes.
+- Familiarity with Node.js is a plus.
+- Ability to work with a team of engineers and mentor others.
+
+We value clear communication and at least five years of professional experience. Our stack is C#, .NET, Azure and Kubernetes.
