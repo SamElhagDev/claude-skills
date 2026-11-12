@@ -8,6 +8,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from _paths import refuse_repo_output
 from render import (_contact, _entry, _flat, iter_sections, render_html,
                     resolve_template)
 
@@ -193,6 +194,8 @@ def main(argv=None):
     p.add_argument("-o", "--output", required=True)
     args = p.parse_args(argv)
     out = Path(args.output)
+    if refuse_repo_output(out):
+        return 2
     try:
         resume = json.loads(Path(args.resume).read_text(encoding="utf-8"))
         tdir = resolve_template(args.template)
@@ -219,9 +222,17 @@ def main(argv=None):
         return 3
     except RuntimeError as exc:
         print(str(exc), file=sys.stderr)
-        return 3
+        return 4
     except FileNotFoundError as exc:
-        print(f"File not found: {exc.filename or exc}", file=sys.stderr)
+        if Path(exc.filename or "") == Path(args.resume):
+            print(f"File not found: {exc.filename}", file=sys.stderr)
+        else:
+            print(f"cannot write {out}; close it if it is open in another program ({exc})",
+                  file=sys.stderr)
+        return 1
+    except OSError as exc:
+        print(f"cannot write {out}; close it if it is open in another program ({exc})",
+              file=sys.stderr)
         return 1
     except ValueError as exc:
         print(f"Invalid resume JSON: {exc}", file=sys.stderr)

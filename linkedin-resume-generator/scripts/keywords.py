@@ -6,6 +6,8 @@ import re
 import sys
 from pathlib import Path
 
+from _paths import refuse_repo_output
+
 TOKEN_RE = re.compile(r"[A-Za-z0-9.#+/]+")
 
 STOPWORDS = set("""
@@ -88,8 +90,14 @@ def main(argv=None) -> int:
     ap.add_argument("resume")
     ap.add_argument("-o", "--output", required=True)
     args = ap.parse_args(argv)
-    job = Path(args.job).read_text(encoding="utf-8-sig")
-    resume = json.loads(Path(args.resume).read_text(encoding="utf-8-sig"))
+    if refuse_repo_output(args.output):
+        return 2
+    try:
+        job = Path(args.job).read_text(encoding="utf-8-sig")
+        resume = json.loads(Path(args.resume).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        print(f"Error: cannot read inputs: {exc}", file=sys.stderr)
+        return 1
     result = match_keywords(extract_keywords(job), resume)
     Path(args.output).write_text(report_markdown(result), encoding="utf-8")
     print(f"Matched {len(result['matched'])}, missing {len(result['missing'])}")

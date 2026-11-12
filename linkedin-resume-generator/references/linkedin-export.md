@@ -9,7 +9,7 @@
 
 ## Files that matter
 
-`Profile.csv`, `Positions.csv`, `Education.csv`, `Skills.csv`, `Certifications.csv`, `Email Addresses.csv`, `PhoneNumbers.csv`. Other files (Projects, Languages, Honors, Courses, Publications, Volunteering) exist in some exports; the parser currently leaves those sections empty. Missing files or columns produce warnings, not errors. Some CSVs start with `Notes:` lines before the header; the parser skips them.
+`Profile.csv`, `Positions.csv`, `Education.csv`, `Skills.csv`, `Certifications.csv`, `Email Addresses.csv`, `PhoneNumbers.csv`. Other files (Projects, Languages, Honors, Courses, Publications, Volunteering) exist in some exports; Projects, Languages and Honors are imported (below); Publications and Volunteering are not, and the parser warns when they are present. Missing files or columns produce warnings, not errors. Some CSVs start with `Notes:` lines before the header; the parser skips them.
 
 ## Column mapping to JSON Resume
 
@@ -27,5 +27,8 @@
 | Education: School Name, Degree Name, Start/End Date | `education[].institution`, `studyType`, dates |
 | Skills: Name | `skills[].name` |
 | Certifications: Name, Authority, Started On, Url | `certificates[].name`, `issuer`, `date`, `url` |
+| Projects: Title, Description, Started On, Finished On, Url | `projects[].name`, `description`, `startDate`, `endDate`, `url` |
+| Languages: Name, Proficiency | `languages[].language`, `fluency` |
+| Honors: Title, Description, Issuer, Issued On | `awards[].title`, `summary`, `awarder`, `date` |
 
 Phone is often absent: ask the user and store it as a `contact` fact.

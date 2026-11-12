@@ -154,3 +154,30 @@ def test_cli_apply_missing_or_bad(tmp_path, capsys):
     fp.write_text("{bad", encoding="utf-8")
     assert facts.main(["--path", str(fp), "apply", str(ok), "-o", str(ok)]) == 1
     assert "Error" in capsys.readouterr().err
+
+
+def test_non_dict_value_rejected(tmp_path, capsys):
+    p = tmp_path / "facts.json"
+    for bad in ("x", ["a"], 5):
+        with pytest.raises(ValueError, match="JSON object"):
+            add_fact("skill", "t", bad, path=p)
+    f = add_fact("skill", "t", {"name": "X"}, path=p)
+    with pytest.raises(ValueError, match="JSON object"):
+        update_fact(f["id"], value="oops", path=p)
+    assert facts.main(["--path", str(p), "add", "skill", "t", "--value", '"str"']) == 1
+    assert "JSON object" in capsys.readouterr().err
+
+
+def test_apply_skips_non_dict_value():
+    r = {"basics": {}, "skills": []}
+    bad = [{"kind": "skill", "value": "oops"}, {"kind": "contact", "value": ["x"]},
+           "junk", {"kind": "skill", "value": {"name": "Go"}}]
+    assert apply_facts(r, bad)["skills"] == [{"name": "Go"}]
+
+
+def test_apply_cli_refuses_repo_output(tmp_path, capsys):
+    from _paths import REPO_ROOT
+    rj = tmp_path / "r.json"
+    rj.write_text("{}", "utf-8")
+    assert facts.main(["--path", str(tmp_path / "f.json"), "apply", str(rj),
+                       "-o", str(REPO_ROOT / "r.json")]) == 2

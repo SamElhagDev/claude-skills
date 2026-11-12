@@ -68,3 +68,34 @@ def test_non_ascii_name_preserved(tmp_path):
         b"\xef\xbb\xbf" + "First Name,Last Name\nJosé,Morgan\n".encode("utf-8"))
     r, _ = to_json_resume(load_export(tmp_path))
     assert r["basics"]["name"] == "José Morgan"
+
+
+def test_projects_languages_honors(export_dir):
+    r, w = to_json_resume(load_export(export_dir))
+    assert r["projects"] == [{"name": "Inventory Tracker",
+                              "description": "Small tool for tracking stock",
+                              "startDate": "2020-01", "endDate": "2020-06",
+                              "url": "https://example.com/tracker"}]
+    assert r["languages"][0] == {"language": "English",
+                                 "fluency": "Native or bilingual proficiency"}
+    assert r["awards"] == [{"title": "Employee of the Year",
+                            "summary": "Recognized for delivery",
+                            "awarder": "Contoso", "date": "2021-12"}]
+    assert not [x for x in w if "Projects" in x or "Honors" in x]
+
+
+def test_unimported_files_warn(export_dir):
+    tables = load_export(export_dir)
+    tables["Publications"] = [{"Name": "Paper"}]
+    tables["Volunteering"] = [{"Company Name": "Charity"}]
+    _, w = to_json_resume(tables)
+    assert "Publications.csv present but not imported; ask the user what to include" in w
+    assert "Volunteering.csv present but not imported; ask the user what to include" in w
+
+
+def test_cli_refuses_repo_output(export_dir, capsys):
+    import parse_export
+    from _paths import REPO_ROOT
+    assert parse_export.main([str(export_dir), "-o", str(REPO_ROOT / "resume.json")]) == 2
+    assert "skills repo" in capsys.readouterr().err
+    assert not (REPO_ROOT / "resume.json").exists()

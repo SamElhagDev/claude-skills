@@ -98,12 +98,43 @@ def test_cli_bad_json_exits_1(tmp_path, capsys):
     assert "Traceback" not in capsys.readouterr().err
 
 
-def test_cli_pdf_runtime_error_exits_3(resume, tmp_path, monkeypatch, capsys):
+def test_cli_pdf_runtime_error_exits_4(resume, tmp_path, monkeypatch, capsys):
     import export
 
     def boom(*a, **k):
         raise RuntimeError("PDF export failed (exit 1): boom")
     monkeypatch.setattr(export, "html_to_pdf", boom)
     src = _write_resume(resume, tmp_path)
-    assert export.main([str(src), "--format", "pdf", "-o", str(tmp_path / "o.pdf")]) == 3
+    assert export.main([str(src), "--format", "pdf", "-o", str(tmp_path / "o.pdf")]) == 4
     assert "boom" in capsys.readouterr().err
+
+
+def test_cli_refuses_repo_output(resume, tmp_path, capsys):
+    import export
+    from _paths import REPO_ROOT
+    src = _write_resume(resume, tmp_path)
+    assert export.main([str(src), "--format", "md", "-o", str(REPO_ROOT / "x.md")]) == 2
+    assert "skills repo" in capsys.readouterr().err
+    assert not (REPO_ROOT / "x.md").exists()
+
+
+def test_cli_browser_missing_exits_3(resume, tmp_path, monkeypatch, capsys):
+    import export
+
+    def nobrowser(*a, **k):
+        raise BrowserNotFound("Edge or Chrome is needed for PDF export")
+    monkeypatch.setattr(export, "html_to_pdf", nobrowser)
+    src = _write_resume(resume, tmp_path)
+    assert export.main([str(src), "--format", "pdf", "-o", str(tmp_path / "o.pdf")]) == 3
+
+
+def test_cli_write_permission_error_exits_1(resume, tmp_path, monkeypatch, capsys):
+    import export
+
+    def denied(*a, **k):
+        raise PermissionError(13, "Permission denied", "o.md")
+    src = _write_resume(resume, tmp_path)
+    monkeypatch.setattr(Path, "write_text", denied)
+    assert export.main([str(src), "--format", "md", "-o", str(tmp_path / "o.md")]) == 1
+    err = capsys.readouterr().err
+    assert "cannot write" in err and "close it if it is open" in err

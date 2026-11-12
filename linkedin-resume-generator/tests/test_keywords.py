@@ -27,3 +27,12 @@ def test_report():
     md = report_markdown({"matched": ["C#"], "missing": ["Terraform"]})
     assert "## Missing (add only if true)" in md and "- Terraform" in md
     assert "## Matched" in md
+
+
+def test_cli_missing_input_and_repo_output(tmp_path, capsys):
+    import keywords
+    from _paths import REPO_ROOT
+    assert keywords.main([str(tmp_path / "j.txt"), str(tmp_path / "r.json"),
+                          "-o", str(tmp_path / "m.md")]) == 1
+    assert keywords.main([str(tmp_path / "j.txt"), str(tmp_path / "r.json"),
+                          "-o", str(REPO_ROOT / "m.md")]) == 2

@@ -5,6 +5,8 @@ import sys
 from html import escape
 from pathlib import Path
 
+from _paths import refuse_repo_output
+
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates"
 
 HEADINGS = {
@@ -191,7 +193,13 @@ def main(argv=None):
     p.add_argument("--template", default="classic")
     p.add_argument("-o", "--output", required=True)
     args = p.parse_args(argv)
-    resume = json.loads(Path(args.resume).read_text(encoding="utf-8"))
+    if refuse_repo_output(args.output):
+        return 2
+    try:
+        resume = json.loads(Path(args.resume).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as exc:
+        print(f"Error: cannot read resume {args.resume}: {exc}", file=sys.stderr)
+        return 1
     try:
         tdir = resolve_template(args.template)
     except FileNotFoundError as exc:

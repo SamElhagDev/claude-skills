@@ -8,9 +8,10 @@ import tempfile
 from datetime import date
 from pathlib import Path
 
+from _paths import inside_skills_repo, refuse_repo_output
+
 DEFAULT_PATH = Path.home() / ".linkedin-resume" / "facts.json"
 KINDS = ("skill", "contact", "exclusion", "wording", "other")
-REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def load_facts(path: Path = DEFAULT_PATH) -> list:
@@ -36,18 +37,19 @@ def _save(facts: list, path: Path) -> None:
         raise
 
 
-def _inside_repo(path: Path) -> bool:
-    try:
-        Path(path).resolve().relative_to(REPO_ROOT)
-        return True
-    except ValueError:
-        return False
+_inside_repo = inside_skills_repo
+
+
+def _check_value(value) -> None:
+    if value is not None and not isinstance(value, dict):
+        raise ValueError("value must be a JSON object, for example '{\"name\": \"X\"}'")
 
 
 def add_fact(kind: str, text: str, value: dict | None = None,
              path: Path = DEFAULT_PATH) -> dict:
     if kind not in KINDS:
         raise ValueError(f"unknown kind {kind!r}; expected one of {', '.join(KINDS)}")
+    _check_value(value)
     path = Path(path)
     if _inside_repo(path):
         raise ValueError("facts must live outside the skills repo")
@@ -63,6 +65,7 @@ def add_fact(kind: str, text: str, value: dict | None = None,
 
 def update_fact(fact_id: str, text: str | None = None, value: dict | None = None,
                 path: Path = DEFAULT_PATH) -> dict | None:
+    _check_value(value)
     path = Path(path)
     if _inside_repo(path):
         raise ValueError("facts must live outside the skills repo")
@@ -92,7 +95,11 @@ def forget_fact(fact_id: str, path: Path = DEFAULT_PATH) -> bool:
 def apply_facts(resume: dict, facts: list) -> dict:
     out = copy.deepcopy(resume)
     for f in facts:
+        if not isinstance(f, dict):
+            continue
         kind, value = f.get("kind"), f.get("value") or {}
+        if not isinstance(value, dict):
+            continue
         if kind == "skill" and value.get("name"):
             skills = out.setdefault("skills", [])
             if value["name"].lower() not in {str(s.get("name", "")).lower() for s in skills}:
@@ -144,6 +151,8 @@ def main(argv=None) -> int:
             fact = add_fact(args.kind, args.text, value, args.path)
             print(f"Remembered {fact['id']}: [{fact['kind']}] {fact['text']}")
         elif args.cmd == "apply":
+            if refuse_repo_output(args.output):
+                return 2
             try:
                 resume = json.loads(Path(args.resume).read_text(encoding="utf-8-sig"))
             except (OSError, json.JSONDecodeError) as e:

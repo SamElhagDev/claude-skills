@@ -27,7 +27,7 @@ def test_iter_sections_order(resume):
 
 
 def test_iter_sections_skips_empty(resume):
-    keys = [k for k, _, _ in iter_sections(resume, ["projects", "work"])]
+    keys = [k for k, _, _ in iter_sections(resume, ["publications", "work"])]
     assert keys == ["summary", "work"]
 
 
@@ -87,3 +87,10 @@ def test_css_vars_emitted(resume, tmp_path):
         {"layout": "ats", "section_order": ["work"], "css_vars": {"accent": "#123"}}))
     html = render_html(resume, tmp_path)
     assert ":root{--accent:#123}" in html
+
+
+def test_cli_missing_resume_and_repo_output(tmp_path, capsys):
+    import render
+    from _paths import REPO_ROOT
+    assert render.main([str(tmp_path / "none.json"), "-o", str(tmp_path / "o.html")]) == 1
+    assert render.main([str(tmp_path / "none.json"), "-o", str(REPO_ROOT / "o.html")]) == 2

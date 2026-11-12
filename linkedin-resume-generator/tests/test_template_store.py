@@ -71,3 +71,50 @@ def test_cli_blocks(resume, tmp_path):
                        capture_output=True, text=True)
     assert r.returncode == 1 and "alex@example.com" in r.stderr
     assert not (tmp_path / "out").exists()
+
+
+def _names(*n):
+    return {"basics": {"name": n[0]}, "work": [], "education": []}
+
+
+@pytest.mark.parametrize("name", ["Roman Lin", "Tran Wei", "Ali Georgia"])
+def test_shipped_templates_pass_word_boundaries(name, tmp_path):
+    base = Path(__file__).resolve().parent.parent / "templates" / "classic"
+    css = (base / "style.css").read_text(encoding="utf-8")
+    settings = json.loads((base / "settings.json").read_text(encoding="utf-8"))
+    dest = save_user_template("shipped", css, settings, _names(name), root=tmp_path)
+    assert (dest / "style.css").exists()
+
+
+def test_word_match_case_insensitive_and_company(tmp_path):
+    r = _names("Roman Lin")
+    r["work"] = [{"name": "Contoso Ltd"}]
+    with pytest.raises(PersonalDataError):
+        save_user_template("t", "/* Roman Lin */", {}, r, root=tmp_path)
+    with pytest.raises(PersonalDataError):
+        save_user_template("t", "/* roman */", {}, r, root=tmp_path)
+    with pytest.raises(PersonalDataError):
+        save_user_template("t", "/* contoso ltd. */", {}, r, root=tmp_path)
+    assert find_personal_data("romance linear", r) == []
+
+
+def test_cli_empty_slug(resume, tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "style.css").write_text("body{}", encoding="utf-8")
+    rj = tmp_path / "resume.json"
+    rj.write_text(json.dumps(resume), encoding="utf-8")
+    r = subprocess.run([sys.executable, str(SCRIPT), "save", "!!!", "--from", str(src),
+                        "--resume", str(rj), "--root", str(tmp_path / "out")],
+                       capture_output=True, text=True)
+    assert r.returncode == 2 and "letter or digit" in r.stderr and "Traceback" not in r.stderr
+
+
+def test_cli_missing_resume(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    (src / "style.css").write_text("body{}", encoding="utf-8")
+    r = subprocess.run([sys.executable, str(SCRIPT), "save", "ok", "--from", str(src),
+                        "--resume", str(tmp_path / "none.json"), "--root", str(tmp_path / "out")],
+                       capture_output=True, text=True)
+    assert r.returncode == 1 and "Traceback" not in r.stderr

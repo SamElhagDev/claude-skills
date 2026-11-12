@@ -8,6 +8,8 @@ import sys
 import zipfile
 from pathlib import Path
 
+from _paths import refuse_repo_output
+
 REQUIRED_COLUMN = {
     "Profile": "First Name",
     "Positions": "Company Name",
@@ -152,12 +154,35 @@ def to_json_resume(tables):
             }
             for r in table("Certifications", "certifications")
         ],
-        "projects": [],
-        "languages": [],
-        "awards": [],
+        "projects": [
+            {
+                "name": _get(r, "Title"),
+                "description": _get(r, "Description"),
+                "startDate": parse_linkedin_date(_get(r, "Started On")),
+                "endDate": parse_linkedin_date(_get(r, "Finished On")),
+                "url": _get(r, "Url"),
+            }
+            for r in tables.get("Projects", []) if _get(r, "Title")
+        ],
+        "languages": [
+            {"language": _get(r, "Name"), "fluency": _get(r, "Proficiency")}
+            for r in tables.get("Languages", []) if _get(r, "Name")
+        ],
+        "awards": [
+            {
+                "title": _get(r, "Title"),
+                "summary": _get(r, "Description"),
+                "awarder": _get(r, "Issuer"),
+                "date": parse_linkedin_date(_get(r, "Issued On")),
+            }
+            for r in tables.get("Honors", []) if _get(r, "Title")
+        ],
         "publications": [],
         "volunteer": [],
     }
+    for stem in ("Publications", "Volunteering"):
+        if tables.get(stem):
+            warnings.append(f"{stem}.csv present but not imported; ask the user what to include")
     return resume, warnings
 
 
@@ -167,6 +192,8 @@ def main(argv=None):
     parser.add_argument("-o", "--output", help="resume.json to write (default: stdout)")
     args = parser.parse_args(argv)
 
+    if args.output and refuse_repo_output(args.output):
+        return 2
     if not Path(args.export).exists():
         print(f"error: {args.export} does not exist", file=sys.stderr)
         return 2

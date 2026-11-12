@@ -9,6 +9,7 @@ from render import TEMPLATES
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 PHONE = re.compile(r"\+?\(?\d[\d ()\-.]{5,}\d")
+FONT_FAMILY = re.compile(r"font-family\s*:[^;}]*", re.I)
 LINKEDIN = re.compile(r"linkedin\.com/in/", re.I)
 
 
@@ -19,10 +20,14 @@ class PersonalDataError(ValueError):
 def _resume_strings(resume):
     basics = resume.get("basics") or {}
     name = (basics.get("name") or "").strip()
-    out = [name, *name.split(), basics.get("email"), basics.get("phone")]
-    out += [w.get("name") for w in resume.get("work") or []]
-    out += [e.get("institution") for e in resume.get("education") or []]
-    return {s.strip() for s in out if isinstance(s, str) and len(s.strip()) >= 3}
+    words = [name, *name.split()]
+    words += [w.get("name") for w in resume.get("work") or []]
+    words += [e.get("institution") for e in resume.get("education") or []]
+    exact = [basics.get("email"), basics.get("phone")]
+
+    def clean(items):
+        return {s.strip() for s in items if isinstance(s, str) and len(s.strip()) >= 3}
+    return clean(words), clean(exact)
 
 
 def find_personal_data(text, resume):
@@ -35,7 +40,12 @@ def find_personal_data(text, resume):
     if LINKEDIN.search(text):
         found.append("linkedin profile URL")
     low = text.lower()
-    for s in sorted(_resume_strings(resume)):
+    words, exact = _resume_strings(resume)
+    plain = FONT_FAMILY.sub("", text)  # font names are not personal data
+    for s in sorted(words):
+        if re.search(r"(?<!\w)" + re.escape(s) + r"(?!\w)", plain, re.I):
+            found.append(f"resume text: {s}")
+    for s in sorted(exact):
         if s.lower() in low:
             found.append(f"resume text: {s}")
     return found
@@ -66,10 +76,17 @@ def main(argv=None):
     sv.add_argument("--root", default=str(TEMPLATES))
     a = ap.parse_args(argv)
     src = Path(a.src)
-    css = (src / "style.css").read_text(encoding="utf-8")
-    sfile = src / "settings.json"
-    settings = json.loads(sfile.read_text(encoding="utf-8")) if sfile.exists() else {}
-    resume = json.loads(Path(a.resume).read_text(encoding="utf-8-sig"))
+    if not re.sub(r"[^a-z0-9]+", "-", a.name.lower()).strip("-"):
+        print("Error: template name needs at least one letter or digit", file=sys.stderr)
+        return 2
+    try:
+        css = (src / "style.css").read_text(encoding="utf-8")
+        sfile = src / "settings.json"
+        settings = json.loads(sfile.read_text(encoding="utf-8")) if sfile.exists() else {}
+        resume = json.loads(Path(a.resume).read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError) as e:
+        print(f"Error: cannot read inputs: {e}", file=sys.stderr)
+        return 1
     try:
         dest = save_user_template(a.name, css, settings, resume, root=Path(a.root))
     except PersonalDataError as e:
