@@ -1,0 +1,13 @@
+@page { size: Letter; margin: 0.6in; }
+body { font-family: Georgia, 'Times New Roman', serif; font-size: 10.5pt; line-height: 1.38; color: var(--ink, #1a1a1a); background: #fff; margin: 0; }
+h1 { font-size: 19pt; font-weight: normal; text-transform: uppercase; letter-spacing: .08em; text-align: center; margin: 0 0 4pt; }
+.contact { text-align: center; color: var(--muted, #555); font-size: 9.5pt; margin: 0 0 8pt; }
+h2 { font-size: 10pt; font-weight: bold; text-transform: uppercase; letter-spacing: .12em; text-align: center; border-top: 1px solid var(--rule, #1a1a1a); border-bottom: 1px solid var(--rule, #1a1a1a); padding: 3pt 0; margin: 12pt 0 6pt; }
+p { margin: 0 0 4pt; }
+.entry { margin-bottom: 8pt; page-break-inside: avoid; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 12pt; }
+.org { font-weight: bold; }
+.dates { font-style: italic; white-space: nowrap; }
+.role { font-style: italic; margin-bottom: 2pt; }
+ul { margin: 2pt 0 0 0; padding-left: 16pt; }
+li { margin: 0 0 1.5pt; }
